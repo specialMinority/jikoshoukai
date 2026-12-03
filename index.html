@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>自己紹介</title>
+<style>
+html,body{height:100%;margin:0}
+body{background:#000;color:#f3f3f3;font-family:ui-monospace,Menlo,Consolas,"MS Gothic",monospace;display:grid;place-items:center;padding:16px;box-sizing:border-box}
+form{width:min(100%,340px);display:grid;gap:14px}
+label{font-size:13px;letter-spacing:.14em;color:#b0b0b0}
+input{font:inherit;font-size:18px;padding:12px 14px;background:#161616;color:#f3f3f3;border:1px solid #5a5a5a;border-radius:4px;letter-spacing:.08em}
+button{font:inherit;font-size:15px;padding:12px;background:#f3f3f3;color:#000;border:0;border-radius:4px;cursor:pointer;letter-spacing:.1em}
+button:disabled{opacity:.5;cursor:default}
+input:focus-visible,button:focus-visible{outline:2px solid #e9d44a;outline-offset:2px}
+#msg{min-height:1.4em;font-size:13px;color:#e2553a;margin:0}
+#msg.ok{color:#b0b0b0}
+</style>
+</head>
+<body>
+<form id="f" autocomplete="off">
+  <label for="pw">PASSWORD</label>
+  <input id="pw" type="password" autofocus required>
+  <button id="go" type="submit">OPEN</button>
+  <p id="msg" role="status"></p>
+</form>
+<script>
+(() => {   // 풀린 페이지의 변수 이름과 겹치지 않게 전부 이 안에 둔다
+const ITER = 600000, f = document.getElementById("f"), pw = document.getElementById("pw"), go = document.getElementById("go"), msg = document.getElementById("msg");
+let blob = null;
+const say = (t, ok) => { msg.textContent = t; msg.className = ok ? "ok" : ""; };
+f.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!window.crypto || !crypto.subtle) { say("このブラウザでは開けません（https で開いてください）"); return; }
+  go.disabled = true; say("読み込み中…", true);
+  try {
+    if (!blob) { const r = await fetch("data.bin"); if (!r.ok) throw new Error("load"); blob = new Uint8Array(await r.arrayBuffer()); }
+    const salt = blob.slice(0, 16), iv = blob.slice(16, 28), body = blob.slice(28);
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw.value), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: ITER, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    let plain;
+    try { plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, body); }
+    catch (err) { say("パスワードが違います"); go.disabled = false; pw.select(); return; }
+    const html = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+    document.open(); document.write(html); document.close();
+  } catch (err) { say("読み込みに失敗しました。もう一度お試しください"); go.disabled = false; }
+});
+})();
+</script>
+</body>
+</html>
